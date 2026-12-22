@@ -6,10 +6,19 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.agent.AgentMode
+import me.rerere.rikkahub.data.agent.SubAgentRunner
+import me.rerere.rikkahub.data.agent.TodoStore
+import me.rerere.rikkahub.data.agent.createAgentTools
+import me.rerere.rikkahub.data.ai.UsageRecorder
+import me.rerere.rikkahub.data.ai.UsageSource
+import me.rerere.rikkahub.data.ai.UsageTag
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.git.WorkspaceGitRepository
 import me.rerere.rikkahub.data.model.Assistant
@@ -48,6 +57,9 @@ class ChatToolFactory(
     private val workspaceRepository: WorkspaceRepository,
     private val backgroundShellManager: BackgroundShellManager,
     private val workspaceGitRepository: WorkspaceGitRepository,
+    private val providerManager: ProviderManager,
+    private val usageRecorder: UsageRecorder,
+    private val todoStore: TodoStore,
 ) {
     suspend fun createTools(
         settings: Settings,
@@ -55,9 +67,40 @@ class ChatToolFactory(
         model: Model,
         conversationId: Uuid,
         workspaceCwd: String? = null,
+        mode: AgentMode = AgentMode.BUILD,
     ): List<Tool> {
         val workspaceTools =
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
+        val gitTools = createGitToolsIfReady(
+            workspaceId = assistant.workspaceId?.toString(),
+            workspaceGitRepository = workspaceGitRepository,
+        )
+        val subAgentTools = (workspaceTools + gitTools).filter { it.name in AgentMode.PLAN_MODE_TOOLS }
+        val provider = model.findProvider(settings.providers)?.let { providerSetting ->
+            SubAgentRunner(
+                provider = usageRecorder.wrap(
+                    providerManager.getProviderByType(providerSetting),
+                    UsageTag(UsageSource.CHAT, assistant.id, conversationId),
+                ),
+                providerSetting = providerSetting,
+                model = model,
+            )
+        }
+        val runSubAgent: (suspend (String, List<Tool>) -> String)? = provider?.let { runner ->
+            { prompt, tools ->
+                runner.run(
+                    prompt = prompt,
+                    systemPrompt = "You are a focused research sub-agent. Use the available read-only tools to answer the task and report concise, factual findings.",
+                    tools = tools,
+                )
+            }
+        }
+        val agentTools = createAgentTools(
+            sessionId = conversationId.toString(),
+            todoStore = todoStore,
+            runSubAgent = runSubAgent,
+            subAgentTools = subAgentTools,
+        )
         val tools = buildList {
             if (assistant.enableMemory) {
                 addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
@@ -70,12 +113,8 @@ class ChatToolFactory(
                 addAll(createConversationTools(conversationRepository, assistant.id))
             }
             addAll(workspaceTools)
-            addAll(
-                createGitToolsIfReady(
-                    workspaceId = assistant.workspaceId?.toString(),
-                    workspaceGitRepository = workspaceGitRepository,
-                )
-            )
+            addAll(gitTools)
+            addAll(agentTools)
             if (assistant.enabledSkills.isNotEmpty()) {
                 addAll(
                     createSkillTools(
@@ -109,7 +148,8 @@ class ChatToolFactory(
         // 文件放在本机, 只有本地 Rootfs 挂载了 /tool_outputs, 远程工作区同样读不到
         val canReadToolOutputs = workspaceTools.isNotEmpty() &&
             assistant.workspaceId?.let { workspaceRepository.getById(it.toString()) }?.capabilities()?.rootfs == true
-        return if (canReadToolOutputs) tools.map(::withOutputTruncation) else tools
+        val filtered = mode.filterTools(tools)
+        return if (canReadToolOutputs) filtered.map(::withOutputTruncation) else filtered
     }
 
     private fun withOutputTruncation(tool: Tool): Tool {

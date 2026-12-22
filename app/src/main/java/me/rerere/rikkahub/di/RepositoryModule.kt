@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.di
 
 import android.content.Context
+import me.rerere.rikkahub.data.agent.TodoStore
 import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.git.WorkspaceGitRepository
 import me.rerere.rikkahub.data.files.FilesManager
@@ -94,6 +95,10 @@ val repositoryModule = module {
     single {
         SshConnectionPool()
     } onClose { it?.close() }
+
+    single {
+        TodoStore(context = get())
+    }
 
     single {
         WorkspaceRepository(get(), get(), get(), get(), get())
