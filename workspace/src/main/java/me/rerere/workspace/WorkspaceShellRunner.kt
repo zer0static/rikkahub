@@ -172,5 +172,5 @@ internal class StreamCollector(
 }
 
 /** POSIX shell 单引号转义 */
-internal fun String.shellQuote(): String =
+fun String.shellQuote(): String =
     "'" + replace("'", "'\"'\"'") + "'"

@@ -141,15 +141,14 @@ class JGitService {
             val reset = git.reset()
             val hasHead = git.repository.resolve(Constants.HEAD) != null
             if (!hasHead) {
-                // On an unborn branch there is no HEAD to reset to; clear the index entries directly.
+                // On an unborn branch there is no HEAD to reset to; remove the entries from the index only.
                 val cache = git.repository.readDirCache()
                 paths.forEach { path ->
-                    val entry = cache.getEntry(normalizePath(path))
-                    if (entry != null) {
-                        cache.remove(entry)
+                    val normalized = normalizePath(path)
+                    if (cache.getEntry(normalized) != null) {
+                        git.rm().setCached(true).addFilepattern(normalized).call()
                     }
                 }
-                cache.write()
             } else {
                 paths.forEach { reset.addPath(normalizePath(it)) }
                 reset.call()
@@ -213,11 +212,15 @@ class JGitService {
         return withGit(directory) { git ->
             val target = git.repository.resolve(branchName.trim())
                 ?: error("Branch not found: $branchName")
+            // MergeCommand creates the merge commit with the repository's configured identity.
+            git.repository.config.apply {
+                setString("user", null, "name", identity.name.trim())
+                setString("user", null, "email", identity.email.trim())
+                save()
+            }
             val result = git.merge()
                 .include(target)
                 .setCommit(true)
-                .setAuthor(identity.name.trim(), identity.email.trim())
-                .setCommitter(identity.name.trim(), identity.email.trim())
                 .call()
             val conflicts = git.status().call().conflicting.toList().sorted()
             val conflicted = conflicts.isNotEmpty() ||
@@ -248,7 +251,7 @@ class JGitService {
                     authorName = commit.authorIdent.name,
                     authorEmail = commit.authorIdent.emailAddress,
                     authoredAt = commit.authorIdent.`when`.time,
-                    parentIds = commit.parentIds.toList(),
+                    parentIds = commit.parents.map { it.name },
                 )
             }
         }
@@ -257,7 +260,10 @@ class JGitService {
         git.tagList().call().map { ref ->
             GitTag(
                 name = ref.name.removePrefix(Constants.R_TAGS),
-                commitId = runCatching { git.repository.peel(ref)?.objectId?.name }.getOrNull(),
+                commitId = runCatching {
+                    val peeled = git.repository.refDatabase.peel(ref)
+                    (peeled.peeledObjectId ?: peeled.objectId)?.name
+                }.getOrNull(),
             )
         }.sortedBy(GitTag::name)
     }
@@ -282,7 +288,7 @@ class JGitService {
 
     fun listRemotes(directory: File): List<GitRemote> = withGit(directory) { git ->
         git.remoteList().call().flatMap { remote ->
-            remote.uris.map { uri -> GitRemote(name = remote.name, url = uri.toString()) }
+            remote.getURIs().map { uri -> GitRemote(name = remote.name, url = uri.toString()) }
         }.sortedBy(GitRemote::name)
     }
 

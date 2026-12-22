@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import me.rerere.ai.ui.DiffMetadata
@@ -36,6 +37,7 @@ import me.rerere.common.http.jsonObjectOrNull
 import me.rerere.rikkahub.ui.components.richtext.CodeHighlightText
 import androidx.compose.ui.res.stringResource
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.FileAdd
 import me.rerere.hugeicons.stroke.FileEdit
@@ -553,7 +555,7 @@ object SearchFilesToolUI : ToolUIRenderer {
 
     private fun matchesOf(context: ToolUIContext): List<Triple<String, Int, String>> {
         val content = context.content?.jsonObjectOrNull ?: return emptyList()
-        return content["matches"].orEmpty().jsonArrayOrNull.orEmpty().mapNotNull { item ->
+        return content["matches"]?.jsonArrayOrNull.orEmpty().mapNotNull { item ->
             val obj = item.jsonObjectOrNull ?: return@mapNotNull null
             val path = obj["path"]?.jsonPrimitiveOrNull?.contentOrNull ?: return@mapNotNull null
             val line = obj["line"]?.jsonPrimitiveOrNull?.intOrNull ?: 0

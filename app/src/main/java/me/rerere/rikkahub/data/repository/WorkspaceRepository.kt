@@ -399,7 +399,7 @@ class WorkspaceRepository(
         }
         val result = executeCommand(id, command)
         check(result.exitCode == 0) {
-            result.output.trim().ifBlank { "Failed to move $from to $to" }
+            (result.stdout + result.stderr).trim().ifBlank { "Failed to move $from to $to" }
         }
     }
 

@@ -486,7 +486,8 @@ private fun gitPushTool(
     },
     needsApproval = { needsApproval("git_push") },
     execute = {
-        val force = it["force"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        val params = it.jsonObject
+        val force = params["force"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
         val result = repository.push(workspaceId, force)
         listOf(UIMessagePart.Text(buildJsonObject { put("message", result.message) }.toString()))
     },
@@ -546,8 +547,9 @@ private fun gitBranchDeleteTool(
     },
     needsApproval = { needsApproval("git_branch_delete") },
     execute = {
-        val name = it.requireString("name")
-        val force = it["force"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        val params = it.jsonObject
+        val name = params.requireString("name")
+        val force = params["force"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
         repository.deleteBranch(workspaceId, name, force)
         listOf(UIMessagePart.Text(buildJsonObject { put("message", "Deleted branch $name") }.toString()))
     },
@@ -577,8 +579,9 @@ private fun gitBranchRenameTool(
     },
     needsApproval = { needsApproval("git_branch_rename") },
     execute = {
-        val oldName = it.requireString("oldName")
-        val newName = it.requireString("newName")
+        val params = it.jsonObject
+        val oldName = params.requireString("oldName")
+        val newName = params.requireString("newName")
         repository.renameBranch(workspaceId, oldName, newName)
         listOf(
             UIMessagePart.Text(
@@ -638,8 +641,9 @@ private fun gitTagCreateTool(
     },
     needsApproval = { needsApproval("git_tag_create") },
     execute = {
-        val name = it.requireString("name")
-        val message = it.string("message")
+        val params = it.jsonObject
+        val name = params.requireString("name")
+        val message = params.string("message")
         repository.createTag(workspaceId, name, message)
         listOf(UIMessagePart.Text(buildJsonObject { put("message", "Created tag $name") }.toString()))
     },
@@ -665,7 +669,7 @@ private fun gitTagDeleteTool(
     },
     needsApproval = { needsApproval("git_tag_delete") },
     execute = {
-        val name = it.requireString("name")
+        val name = it.jsonObject.requireString("name")
         repository.deleteTag(workspaceId, name)
         listOf(UIMessagePart.Text(buildJsonObject { put("message", "Deleted tag $name") }.toString()))
     },
@@ -695,8 +699,9 @@ private fun gitRemoteAddTool(
     },
     needsApproval = { needsApproval("git_remote_add") },
     execute = {
-        val name = it.requireString("name")
-        val url = it.requireString("url")
+        val params = it.jsonObject
+        val name = params.requireString("name")
+        val url = params.requireString("url")
         repository.addRemote(workspaceId, name, url)
         listOf(UIMessagePart.Text(buildJsonObject { put("message", "Added remote $name") }.toString()))
     },
@@ -723,7 +728,7 @@ private fun gitRestoreTool(
     },
     needsApproval = { needsApproval("git_restore") },
     execute = {
-        val paths = it["paths"]?.jsonArray?.mapNotNull { part ->
+        val paths = it.jsonObject["paths"]?.jsonArray?.mapNotNull { part ->
             part.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
         }.orEmpty()
         val result = repository.restore(workspaceId, paths)

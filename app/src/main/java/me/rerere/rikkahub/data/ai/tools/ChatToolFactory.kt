@@ -198,7 +198,9 @@ class ChatToolFactory(
             )
             return emptyList()
         }
+        val profile = workspace.permissionProfile()
         return createWorkspaceTools(workspaceId, workspaceRepository, cwd, conversationId, backgroundShellManager)
+            .filter { profile.allowsTool(it.name) }
     }
 
     private suspend fun createGitToolsIfReady(
