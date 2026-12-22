@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.git.GitCommitIdentity
 import me.rerere.rikkahub.data.git.WorkspaceGitRepository
 
@@ -48,12 +49,13 @@ suspend fun createGitTools(
     workspaceGitRepository: WorkspaceGitRepository,
     resolveIdentity: suspend () -> GitCommitIdentity,
     approvalOverrides: Map<String, Boolean> = emptyMap(),
+    permissionProfile: AgentPermissionProfile = AgentPermissionProfile.SAFE,
 ): List<Tool> {
     if (workspaceId.isBlank()) return emptyList()
     if (!workspaceGitRepository.isRepository(workspaceId)) return emptyList()
 
     fun needsApproval(name: String): Boolean =
-        resolveWorkspaceToolApproval(name, approvalOverrides)
+        resolveWorkspaceToolApproval(name, approvalOverrides, permissionProfile)
 
     return buildList {
         add(gitStatusTool(workspaceId, workspaceGitRepository, ::needsApproval))

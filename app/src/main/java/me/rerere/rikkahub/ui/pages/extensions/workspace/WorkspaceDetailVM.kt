@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
@@ -372,6 +373,14 @@ class WorkspaceDetailVM(
             } catch (error: Exception) {
                 _settingsError.value = error.message.orEmpty()
             }
+        }
+    }
+
+    fun setPermissionProfile(profile: AgentPermissionProfile) {
+        viewModelScope.launch {
+            val workspace = state.value.workspace ?: return@launch
+            repository.setPermissionProfile(workspace.id, profile)
+            loadWorkspace()
         }
     }
 

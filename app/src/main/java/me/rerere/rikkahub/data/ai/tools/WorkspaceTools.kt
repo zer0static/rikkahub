@@ -12,6 +12,7 @@ import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.DiffMetadata
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.toMetadata
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellManager
@@ -41,8 +42,14 @@ val WorkspaceToolDefaultApprovals: Map<String, Boolean> = mapOf(
 /** 直接写文件的工具, 只在支持 [WorkspaceCapabilities.fileWriteTools] 的工作区提供 */
 val WorkspaceFileWriteToolNames: Set<String> = setOf("workspace_write_file", "workspace_edit_file")
 
-fun resolveWorkspaceToolApproval(name: String, overrides: Map<String, Boolean>): Boolean =
-    overrides[name] ?: WorkspaceToolDefaultApprovals[name] ?: GitToolDefaultApprovals[name] ?: false
+fun resolveWorkspaceToolApproval(
+    name: String,
+    overrides: Map<String, Boolean>,
+    profile: AgentPermissionProfile = AgentPermissionProfile.SAFE,
+): Boolean {
+    val default = overrides[name] ?: WorkspaceToolDefaultApprovals[name] ?: GitToolDefaultApprovals[name] ?: false
+    return profile.requiresApproval(name, default)
+}
 
 suspend fun createWorkspaceTools(
     workspaceId: String?,
@@ -55,7 +62,8 @@ suspend fun createWorkspaceTools(
     val layout = workspaceRepository.layout(workspaceId) ?: return emptyList()
     val workspace = workspaceRepository.getById(workspaceId) ?: return emptyList()
     val approvalOverrides = workspace.toolApprovalOverrides()
-    fun needsApproval(name: String) = resolveWorkspaceToolApproval(name, approvalOverrides)
+    val profile = workspace.permissionProfile()
+    fun needsApproval(name: String) = resolveWorkspaceToolApproval(name, approvalOverrides, profile)
 
     val shellCwd = cwd?.let(layout::relativeToWorkspace)
     // 后台命令按会话归属, 没有会话时不提供
@@ -66,16 +74,18 @@ suspend fun createWorkspaceTools(
     return buildList {
         add(createReadFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         add(createSearchFilesTool(workspaceId, layout, ::needsApproval, workspaceRepository))
-        if (workspace.capabilities().fileWriteTools) {
+        if (workspace.capabilities().fileWriteTools && profile.allowsTool("workspace_write_file")) {
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createDeleteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createMoveFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
-        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
-        if (background != null) {
-            add(createShellOutputTool(background))
-            add(createShellKillTool(background))
+        if (profile.allowsTool("workspace_shell")) {
+            add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
+            if (background != null) {
+                add(createShellOutputTool(background))
+                add(createShellKillTool(background))
+            }
         }
     }
 }

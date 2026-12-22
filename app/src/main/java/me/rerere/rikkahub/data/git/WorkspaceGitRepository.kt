@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.git
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.github.GitHubAccountManager
 import me.rerere.rikkahub.data.github.GitHubRepository
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
@@ -15,6 +16,7 @@ import java.io.File
 class WorkspaceGitRepository(
     private val workspaceRepository: WorkspaceRepository,
     private val accountManager: GitHubAccountManager,
+    private val settingsStore: SettingsStore,
     private val git: JGitService = JGitService(),
 ) {
     suspend fun isRepository(workspaceId: String): Boolean = withContext(Dispatchers.IO) {
@@ -280,18 +282,26 @@ class WorkspaceGitRepository(
         workspaceRepository.localFilesDirectory(workspaceId)
 
     private suspend fun credentialsProvider(remoteUrl: String?): CredentialsProvider? {
-        // Never forward a GitHub token to another host, an SSH remote, or a crafted lookalike URL.
-        if (remoteUrl?.startsWith(GITHUB_HTTPS_PREFIX) != true) return null
-        return accountManager.accessToken()?.let { token ->
-            UsernamePasswordCredentialsProvider(GITHUB_TOKEN_USERNAME, token)
+        // Only HTTPS remotes carry credentials; SSH remotes authenticate with their own key.
+        if (remoteUrl == null || !remoteUrl.startsWith("https://")) return null
+        val host = remoteUrl.substringAfter("https://").substringBefore('/')
+            .substringAfterLast('@').substringBefore(':').lowercase()
+        if (host.isBlank()) return null
+        val provider = GitProvider.fromRemoteUrl(remoteUrl)
+        if (provider == GitProvider.GITHUB) {
+            return accountManager.accessToken()?.let { token ->
+                UsernamePasswordCredentialsProvider(provider.tokenUsername, token)
+            }
         }
+        // Never forward the GitHub token to another host; other providers use their own stored token.
+        val token = settingsStore.awaitLoaded().gitProviderTokens[host]?.takeIf { it.isNotBlank() }
+            ?: return null
+        return UsernamePasswordCredentialsProvider(provider.tokenUsername, token)
     }
 
     private companion object {
         const val GIT_INSTALL_TIMEOUT_MS = 10 * 60 * 1_000L
         const val MAX_ERROR_OUTPUT = 4_000
         const val GITHUB_HTTPS_PREFIX = "https://github.com/"
-        // GitHub accepts any non-blank username for token auth; this value is not an account name.
-        const val GITHUB_TOKEN_USERNAME = "x-access-token"
     }
 }

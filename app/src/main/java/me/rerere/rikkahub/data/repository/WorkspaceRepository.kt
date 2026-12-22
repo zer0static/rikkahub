@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.dao.WorkspaceDAO
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
@@ -192,6 +193,17 @@ class WorkspaceRepository(
                 updatedAt = System.currentTimeMillis(),
             )
         )
+    }
+
+    suspend fun setPermissionProfile(id: String, profile: AgentPermissionProfile): Boolean {
+        val workspace = dao.getById(id) ?: return false
+        dao.upsert(
+            workspace.copy(
+                permissionProfile = profile.name,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+        return true
     }
 
     suspend fun setToolApproval(id: String, toolName: String, needsApproval: Boolean): Boolean {

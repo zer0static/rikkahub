@@ -1198,6 +1198,11 @@
   <string name="agent_todos_expand">Expand tasks</string>
   <string name="agent_todos_collapse">Collapse tasks</string>
   <string name="agent_todos_clear">Clear tasks</string>
+  <string name="workspace_permission_profile">Agent permissions</string>
+  <string name="workspace_permission_profile_desc">How much the agent may change inside this workspace</string>
+  <string name="workspace_permission_read_only">Read only</string>
+  <string name="workspace_permission_safe">Safe</string>
+  <string name="workspace_permission_full_auto">Full auto</string>
   <string name="workspace_detail_tool_git_status">Git Status</string>
   <string name="workspace_detail_tool_git_diff">Git Diff</string>
   <string name="workspace_detail_tool_git_log">Git Log</string>

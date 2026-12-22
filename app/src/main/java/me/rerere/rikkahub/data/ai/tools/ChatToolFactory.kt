@@ -9,6 +9,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.agent.AgentMode
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.agent.SubAgentRunner
 import me.rerere.rikkahub.data.agent.TodoStore
 import me.rerere.rikkahub.data.agent.createAgentTools
@@ -212,6 +213,7 @@ class ChatToolFactory(
             workspaceGitRepository = workspaceGitRepository,
             resolveIdentity = { workspaceGitRepository.detectIdentity(workspaceId) },
             approvalOverrides = workspace.toolApprovalOverrides(),
-        )
+            permissionProfile = workspace.permissionProfile(),
+        ).filter { workspace.permissionProfile().allowsTool(it.name) }
     }
 }

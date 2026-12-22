@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.model.SshWorkspaceSettings
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.utils.JsonInstant
@@ -41,6 +42,9 @@ data class WorkspaceEntity(
     // 工具审批的用户覆盖项 (toolName -> needsApproval)，未覆盖的工具沿用默认值
     @ColumnInfo("tool_approvals", defaultValue = "{}")
     val toolApprovals: String = "{}",
+    // Agent 权限档位: READ_ONLY / SAFE / FULL_AUTO
+    @ColumnInfo("permission_profile", defaultValue = "SAFE")
+    val permissionProfile: String = "SAFE",
     @ColumnInfo("shell_compatibility_mode", defaultValue = "0")
     val shellCompatibilityMode: Boolean = false,
     @ColumnInfo("type", defaultValue = "LOCAL")
@@ -89,6 +93,9 @@ data class WorkspaceEntity(
     fun toolApprovalOverrides(): Map<String, Boolean> = runCatching {
         JsonInstant.decodeFromString<Map<String, Boolean>>(toolApprovals)
     }.getOrDefault(emptyMap())
+
+    fun permissionProfile(): AgentPermissionProfile =
+        AgentPermissionProfile.fromName(permissionProfile)
 
     fun toWorkspace(): Workspace = Workspace(
         id = id,

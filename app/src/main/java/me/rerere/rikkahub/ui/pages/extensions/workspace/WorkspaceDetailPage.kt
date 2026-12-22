@@ -51,6 +51,9 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -109,6 +112,7 @@ import me.rerere.hugeicons.stroke.Wrench01
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.ai.tools.WorkspaceFileWriteToolNames
 import me.rerere.rikkahub.data.ai.tools.resolveWorkspaceToolApproval
+import me.rerere.rikkahub.data.agent.AgentPermissionProfile
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import androidx.compose.ui.res.stringResource
@@ -260,6 +264,7 @@ fun WorkspaceDetailPage(id: String) {
                         installProgress = installProgress,
                         onInstallRootfs = { showInstallDialog = true },
                         onToolApprovalChange = vm::setToolApproval,
+                        onPermissionProfileChange = vm::setPermissionProfile,
                         onShellCompatibilityModeChange = vm::setShellCompatibilityMode,
                         onStorageMountsChange = vm::setStorageMounts,
                         onEditSsh = { navController.navigate(Screen.WorkspaceSshEditor(id)) },
@@ -438,6 +443,7 @@ private fun WorkspaceBasicPage(
     installProgress: RootfsInstallProgress?,
     onInstallRootfs: () -> Unit,
     onToolApprovalChange: (String, Boolean) -> Unit,
+    onPermissionProfileChange: (AgentPermissionProfile) -> Unit,
     onShellCompatibilityModeChange: (Boolean) -> Unit,
     onStorageMountsChange: (List<WorkspaceStorageMount>) -> Unit,
     onEditSsh: () -> Unit,
@@ -530,10 +536,61 @@ private fun WorkspaceBasicPage(
         }
 
         item {
+            WorkspacePermissionProfileCard(
+                workspace = workspace,
+                onProfileChange = onPermissionProfileChange,
+            )
+        }
+
+        item {
             WorkspaceToolApprovalCard(
                 workspace = workspace,
                 onToolApprovalChange = onToolApprovalChange,
             )
+        }
+    }
+}
+
+@Composable
+private fun WorkspacePermissionProfileCard(
+    workspace: WorkspaceEntity?,
+    onProfileChange: (AgentPermissionProfile) -> Unit,
+) {
+    val current = workspace?.permissionProfile() ?: AgentPermissionProfile.SAFE
+    val options = listOf(
+        AgentPermissionProfile.READ_ONLY to stringResource(R.string.workspace_permission_read_only),
+        AgentPermissionProfile.SAFE to stringResource(R.string.workspace_permission_safe),
+        AgentPermissionProfile.FULL_AUTO to stringResource(R.string.workspace_permission_full_auto),
+    )
+    CardGroup(
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.workspace_permission_profile))
+                Text(
+                    text = stringResource(R.string.workspace_permission_profile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    ) {
+        item {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                options.forEachIndexed { index, (profile, label) ->
+                    SegmentedButton(
+                        selected = current == profile,
+                        onClick = { onProfileChange(profile) },
+                        enabled = workspace != null,
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    ) {
+                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
@@ -632,7 +689,7 @@ private fun WorkspaceToolApprovalCard(
     ) {
         tools.forEach { (toolName, label, icon) ->
             switchItem(
-                checked = resolveWorkspaceToolApproval(toolName, overrides),
+                checked = resolveWorkspaceToolApproval(toolName, overrides, workspace?.permissionProfile() ?: AgentPermissionProfile.SAFE),
                 onCheckedChange = { onToolApprovalChange(toolName, it) },
                 enabled = workspace != null,
                 supportingContent = {

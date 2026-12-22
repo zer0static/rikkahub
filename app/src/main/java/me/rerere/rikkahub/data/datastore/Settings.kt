@@ -68,6 +68,8 @@ data class Settings(
     val searchServiceSelected: Int = 0,
     val mcpServers: List<McpServerConfig> = emptyList(),
     val gitHubAccount: GitHubAccount = GitHubAccount(),
+    // 其他 Git 托管平台 (GitLab / Gitea / Bitbucket) 的访问令牌，键为远程主机名
+    val gitProviderTokens: Map<String, String> = emptyMap(),
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val s3Config: S3Config = S3Config(),
     // RemoteFileStore 上传临时素材用的桶，和备份的 s3Config 互不影响；items 字段在这里不使用

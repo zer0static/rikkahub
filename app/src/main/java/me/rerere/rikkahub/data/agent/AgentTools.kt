@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.data.agent
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -110,24 +113,49 @@ private fun taskTool(
 ) = Tool(
     name = "task",
     description = """
-        Delegate a self-contained research or exploration task to a sub-agent. The sub-agent runs with
-        read-only tools and returns its findings as text. Use it to keep large investigations out of
-        the main context.
+        Delegate one or more self-contained research or exploration tasks to sub-agents. Sub-agents run
+        with read-only tools and return their findings as text. Pass several prompts in "tasks" to run
+        them in parallel. Use it to keep large investigations out of the main context.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
-                put("prompt", buildJsonObject { put("type", "string") })
+                put("prompt", buildJsonObject {
+                    put("type", "string")
+                    put("description", "A single task prompt.")
+                })
+                put("tasks", buildJsonObject {
+                    put("type", "array")
+                    put("description", "Multiple task prompts to run in parallel.")
+                    put("items", buildJsonObject { put("type", "string") })
+                })
             },
-            required = listOf("prompt"),
+            required = emptyList(),
         )
     },
     needsApproval = { false },
     execute = { input ->
-        val prompt = input.jsonObject["prompt"]?.jsonPrimitive?.contentOrNull?.trim()
-        require(!prompt.isNullOrEmpty()) { "prompt is required" }
-        val result = runSubAgent(prompt, subAgentTools)
-        listOf(UIMessagePart.Text(result))
+        val obj = input.jsonObject
+        val prompts = buildList {
+            obj["tasks"]?.jsonArray?.forEach { element ->
+                element.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            }
+            obj["prompt"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+        }.distinct()
+        require(prompts.isNotEmpty()) { "prompt or tasks is required" }
+        if (prompts.size == 1) {
+            listOf(UIMessagePart.Text(runSubAgent(prompts.single(), subAgentTools)))
+        } else {
+            val results = coroutineScope {
+                prompts.map { prompt ->
+                    async { prompt to runSubAgent(prompt, subAgentTools) }
+                }.awaitAll()
+            }
+            val combined = results.joinToString("\n\n") { (prompt, result) ->
+                "### Task: $prompt\n$result"
+            }
+            listOf(UIMessagePart.Text(combined))
+        }
     },
 )
 

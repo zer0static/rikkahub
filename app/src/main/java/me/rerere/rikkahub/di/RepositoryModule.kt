@@ -109,6 +109,7 @@ val repositoryModule = module {
         WorkspaceGitRepository(
             workspaceRepository = get(),
             accountManager = get(),
+            settingsStore = get(),
         )
     }
 

@@ -106,3 +106,9 @@ App 有一个 `distribution` 维度的 product flavor：`github`（默认）和 
 - If the user does not explicitly request localization, prioritize implementing functionality without considering
   localization. (e.g `Text("Hello world")`)
 - Add, translate or clean up strings with the `tools/i18n` CLI (Bun); see the `i18n-localization` skill.
+
+## Database Migrations
+
+- Room schema version lives in `AppDatabase`; manual migrations are separate objects in
+  `data/db/migrations/` and must be registered in `AppDatabaseFactory.addMigrations(...)`.
+- Schema JSON files are exported under `app/schemas/`; bump the version whenever an entity changes.
