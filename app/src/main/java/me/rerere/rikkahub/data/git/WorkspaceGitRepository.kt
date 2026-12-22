@@ -259,10 +259,22 @@ class WorkspaceGitRepository(
         git.pull(directory, credentialsProvider(git.remoteUrl(directory)))
     }
 
-    suspend fun push(workspaceId: String): GitOperationResult = withContext(Dispatchers.IO) {
+    suspend fun push(workspaceId: String, force: Boolean = false): GitOperationResult = withContext(Dispatchers.IO) {
         val directory = directory(workspaceId)
-        git.push(directory, credentialsProvider(git.remoteUrl(directory)))
+        git.push(directory, credentialsProvider(git.remoteUrl(directory)), force)
     }
+
+    suspend fun restore(workspaceId: String, paths: List<String>): GitOperationResult =
+        withContext(Dispatchers.IO) {
+            git.restore(directory(workspaceId), paths)
+            GitOperationResult(
+                message = if (paths.isEmpty()) {
+                    "Discarded all working tree changes"
+                } else {
+                    "Discarded changes in ${paths.joinToString(", ")}"
+                },
+            )
+        }
 
     private suspend fun directory(workspaceId: String): File =
         workspaceRepository.localFilesDirectory(workspaceId)

@@ -32,6 +32,15 @@ val GitToolDefaultApprovals: Map<String, Boolean> = mapOf(
     "git_conflicts" to false,
     "git_remote_list" to false,
     "git_push" to true,
+    "git_pull" to true,
+    "git_fetch" to true,
+    "git_branch_delete" to false,
+    "git_branch_rename" to false,
+    "git_tag_list" to false,
+    "git_tag_create" to false,
+    "git_tag_delete" to false,
+    "git_remote_add" to false,
+    "git_restore" to true,
 )
 
 suspend fun createGitTools(
@@ -60,6 +69,15 @@ suspend fun createGitTools(
         add(gitConflictsTool(workspaceId, workspaceGitRepository, ::needsApproval))
         add(gitRemoteListTool(workspaceId, workspaceGitRepository, ::needsApproval))
         add(gitPushTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitPullTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitFetchTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitBranchDeleteTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitBranchRenameTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitTagListTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitTagCreateTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitTagDeleteTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitRemoteAddTool(workspaceId, workspaceGitRepository, ::needsApproval))
+        add(gitRestoreTool(workspaceId, workspaceGitRepository, ::needsApproval))
     }
 }
 
@@ -452,14 +470,267 @@ private fun gitPushTool(
     needsApproval: (String) -> Boolean,
 ) = Tool(
     name = "git_push",
-    description = "Push the current branch to origin. This is externally visible and requires user approval.",
-    parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
+    description = "Push the current branch to origin. Set force=true to overwrite remote history (use with care). " +
+        "This is externally visible and requires user approval.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("force", buildJsonObject {
+                    put("type", "boolean")
+                    put("description", "Force push, overwriting remote history")
+                })
+            }
+        )
+    },
     needsApproval = { needsApproval("git_push") },
     execute = {
-        val result = repository.push(workspaceId)
+        val force = it["force"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        val result = repository.push(workspaceId, force)
         listOf(UIMessagePart.Text(buildJsonObject { put("message", result.message) }.toString()))
     },
 )
+
+private fun gitPullTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_pull",
+    description = "Pull the latest commits from origin into the current branch.",
+    parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
+    needsApproval = { needsApproval("git_pull") },
+    execute = {
+        val result = repository.pull(workspaceId)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", result.message) }.toString()))
+    },
+)
+
+private fun gitFetchTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_fetch",
+    description = "Fetch remote refs from origin without merging them.",
+    parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
+    needsApproval = { needsApproval("git_fetch") },
+    execute = {
+        val result = repository.fetch(workspaceId)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", result.message) }.toString()))
+    },
+)
+
+private fun gitBranchDeleteTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_branch_delete",
+    description = "Delete a local branch. Set force=true to delete an unmerged branch.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("name", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Branch name to delete")
+                })
+                put("force", buildJsonObject {
+                    put("type", "boolean")
+                    put("description", "Force delete an unmerged branch")
+                })
+            },
+            required = listOf("name"),
+        )
+    },
+    needsApproval = { needsApproval("git_branch_delete") },
+    execute = {
+        val name = it.requireString("name")
+        val force = it["force"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        repository.deleteBranch(workspaceId, name, force)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", "Deleted branch $name") }.toString()))
+    },
+)
+
+private fun gitBranchRenameTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_branch_rename",
+    description = "Rename a local branch.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("oldName", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Current branch name")
+                })
+                put("newName", buildJsonObject {
+                    put("type", "string")
+                    put("description", "New branch name")
+                })
+            },
+            required = listOf("oldName", "newName"),
+        )
+    },
+    needsApproval = { needsApproval("git_branch_rename") },
+    execute = {
+        val oldName = it.requireString("oldName")
+        val newName = it.requireString("newName")
+        repository.renameBranch(workspaceId, oldName, newName)
+        listOf(
+            UIMessagePart.Text(
+                buildJsonObject { put("message", "Renamed branch $oldName to $newName") }.toString()
+            )
+        )
+    },
+)
+
+private fun gitTagListTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_tag_list",
+    description = "List tags in the repository.",
+    parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
+    needsApproval = { needsApproval("git_tag_list") },
+    execute = {
+        val tags = repository.listTags(workspaceId)
+        listOf(
+            UIMessagePart.Text(
+                buildJsonArray {
+                    tags.forEach { tag ->
+                        add(buildJsonObject {
+                            put("name", tag.name)
+                            tag.commitId?.takeIf(String::isNotBlank)?.let { put("commitId", it) }
+                        })
+                    }
+                }.toString()
+            )
+        )
+    },
+)
+
+private fun gitTagCreateTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_tag_create",
+    description = "Create a tag at the current HEAD. Provide a message for an annotated tag.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("name", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Tag name")
+                })
+                put("message", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Optional annotated tag message")
+                })
+            },
+            required = listOf("name"),
+        )
+    },
+    needsApproval = { needsApproval("git_tag_create") },
+    execute = {
+        val name = it.requireString("name")
+        val message = it.string("message")
+        repository.createTag(workspaceId, name, message)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", "Created tag $name") }.toString()))
+    },
+)
+
+private fun gitTagDeleteTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_tag_delete",
+    description = "Delete a tag.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("name", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Tag name to delete")
+                })
+            },
+            required = listOf("name"),
+        )
+    },
+    needsApproval = { needsApproval("git_tag_delete") },
+    execute = {
+        val name = it.requireString("name")
+        repository.deleteTag(workspaceId, name)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", "Deleted tag $name") }.toString()))
+    },
+)
+
+private fun gitRemoteAddTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_remote_add",
+    description = "Add a remote to the repository.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("name", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Remote name, e.g. origin")
+                })
+                put("url", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Remote URL")
+                })
+            },
+            required = listOf("name", "url"),
+        )
+    },
+    needsApproval = { needsApproval("git_remote_add") },
+    execute = {
+        val name = it.requireString("name")
+        val url = it.requireString("url")
+        repository.addRemote(workspaceId, name, url)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", "Added remote $name") }.toString()))
+    },
+)
+
+private fun gitRestoreTool(
+    workspaceId: String,
+    repository: WorkspaceGitRepository,
+    needsApproval: (String) -> Boolean,
+) = Tool(
+    name = "git_restore",
+    description = "Discard working-tree changes. Pass paths to restore specific files, or omit paths to " +
+        "discard all changes. This is destructive and requires user approval.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("paths", buildJsonObject {
+                    put("type", "array")
+                    put("description", "Optional file paths to restore")
+                    put("items", buildJsonObject { put("type", "string") })
+                })
+            }
+        )
+    },
+    needsApproval = { needsApproval("git_restore") },
+    execute = {
+        val paths = it["paths"]?.jsonArray?.mapNotNull { part ->
+            part.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
+        }.orEmpty()
+        val result = repository.restore(workspaceId, paths)
+        listOf(UIMessagePart.Text(buildJsonObject { put("message", result.message) }.toString()))
+    },
+)
+
+private fun JsonObject.requireString(name: String): String =
+    string(name)?.takeIf(String::isNotBlank) ?: error("$name is required")
 
 private fun JsonObject.string(name: String): String? =
     this[name]?.jsonPrimitive?.contentOrNull

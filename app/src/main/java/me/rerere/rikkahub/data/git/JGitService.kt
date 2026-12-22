@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.git
 
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.api.MergeResult
+import org.eclipse.jgit.api.ResetCommand.ResetType
 import org.eclipse.jgit.api.Status
 import org.eclipse.jgit.dircache.DirCacheIterator
 import org.eclipse.jgit.lib.BranchTrackingStatus
@@ -353,9 +354,10 @@ class JGitService {
         )
     }
 
-    fun push(directory: File, credentials: CredentialsProvider?) = withGit(directory) { git ->
+    fun push(directory: File, credentials: CredentialsProvider?, force: Boolean = false) = withGit(directory) { git ->
         val results = git.push()
             .setRemote("origin")
+            .setForce(force)
             .apply { credentials?.let(::setCredentialsProvider) }
             .call()
         val rejected = results.flatMap { result ->
@@ -374,6 +376,19 @@ class JGitService {
             }
         }
         GitOperationResult(message = "Pushed commits to origin")
+    }
+
+    /** Discards working-tree changes for [paths], or the whole work tree when [paths] is empty. */
+    fun restore(directory: File, paths: List<String>) {
+        withGit(directory) { git ->
+            if (paths.isEmpty()) {
+                git.reset().setMode(ResetType.HARD).call()
+            } else {
+                val command = git.checkout()
+                paths.forEach { command.addPath(normalizePath(it)) }
+                command.call()
+            }
+        }
     }
 
     private fun stagedDiff(git: Git): String {
