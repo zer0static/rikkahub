@@ -126,6 +126,105 @@ class WorkspaceGitRepository(
         git.diff(directory(workspaceId))
     }
 
+    suspend fun init(workspaceId: String, initialBranch: String = "main"): GitInitResult =
+        withContext(Dispatchers.IO) {
+            git.init(directory(workspaceId), initialBranch)
+        }
+
+    suspend fun stage(workspaceId: String, paths: List<String>) = withContext(Dispatchers.IO) {
+        git.stage(directory(workspaceId), paths)
+    }
+
+    suspend fun unstage(workspaceId: String, paths: List<String>) = withContext(Dispatchers.IO) {
+        git.unstage(directory(workspaceId), paths)
+    }
+
+    suspend fun listBranches(workspaceId: String): List<GitBranch> = withContext(Dispatchers.IO) {
+        git.listBranches(directory(workspaceId))
+    }
+
+    suspend fun createBranch(
+        workspaceId: String,
+        name: String,
+        checkout: Boolean = false,
+    ): GitBranch = withContext(Dispatchers.IO) {
+        git.createBranch(directory(workspaceId), name, checkout)
+    }
+
+    suspend fun switchBranch(workspaceId: String, name: String) = withContext(Dispatchers.IO) {
+        git.switchBranch(directory(workspaceId), name)
+    }
+
+    suspend fun renameBranch(workspaceId: String, oldName: String, newName: String) =
+        withContext(Dispatchers.IO) {
+            git.renameBranch(directory(workspaceId), oldName, newName)
+        }
+
+    suspend fun deleteBranch(workspaceId: String, name: String, force: Boolean = false) =
+        withContext(Dispatchers.IO) {
+            git.deleteBranch(directory(workspaceId), name, force)
+        }
+
+    suspend fun merge(
+        workspaceId: String,
+        branchName: String,
+        identity: GitCommitIdentity,
+    ): GitMergeResult = withContext(Dispatchers.IO) {
+        git.merge(directory(workspaceId), branchName, identity)
+    }
+
+    suspend fun log(workspaceId: String, maxCount: Int = 20): List<GitLogEntry> =
+        withContext(Dispatchers.IO) {
+            git.log(directory(workspaceId), maxCount)
+        }
+
+    suspend fun listTags(workspaceId: String): List<GitTag> = withContext(Dispatchers.IO) {
+        git.listTags(directory(workspaceId))
+    }
+
+    suspend fun createTag(workspaceId: String, name: String, message: String? = null) =
+        withContext(Dispatchers.IO) {
+            git.createTag(directory(workspaceId), name, message)
+        }
+
+    suspend fun deleteTag(workspaceId: String, name: String) = withContext(Dispatchers.IO) {
+        git.deleteTag(directory(workspaceId), name)
+    }
+
+    suspend fun listRemotes(workspaceId: String): List<GitRemote> = withContext(Dispatchers.IO) {
+        git.listRemotes(directory(workspaceId))
+    }
+
+    suspend fun addRemote(workspaceId: String, name: String, url: String) =
+        withContext(Dispatchers.IO) {
+            git.addRemote(directory(workspaceId), name, url)
+        }
+
+    suspend fun removeRemote(workspaceId: String, name: String) = withContext(Dispatchers.IO) {
+        git.removeRemote(directory(workspaceId), name)
+    }
+
+    suspend fun fetch(workspaceId: String): GitOperationResult = withContext(Dispatchers.IO) {
+        val directory = directory(workspaceId)
+        git.fetch(directory, credentialsProvider(git.remoteUrl(directory)))
+    }
+
+    suspend fun conflicts(workspaceId: String): List<GitConflict> = withContext(Dispatchers.IO) {
+        git.conflicts(directory(workspaceId))
+    }
+
+    suspend fun markResolved(workspaceId: String, path: String) = withContext(Dispatchers.IO) {
+        git.markResolved(directory(workspaceId), path)
+    }
+
+    suspend fun readGitignore(workspaceId: String): String = withContext(Dispatchers.IO) {
+        git.readGitignore(directory(workspaceId))
+    }
+
+    suspend fun writeGitignore(workspaceId: String, content: String) = withContext(Dispatchers.IO) {
+        git.writeGitignore(directory(workspaceId), content)
+    }
+
     suspend fun cloneRepository(repository: GitHubRepository): WorkspaceEntity {
         require(repository.cloneUrl.startsWith(GITHUB_HTTPS_PREFIX)) {
             "Only github.com HTTPS repositories can be cloned"

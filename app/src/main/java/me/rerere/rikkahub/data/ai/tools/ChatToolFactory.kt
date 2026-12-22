@@ -11,6 +11,7 @@ import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.files.FileFolders
+import me.rerere.rikkahub.data.git.WorkspaceGitRepository
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -46,6 +47,7 @@ class ChatToolFactory(
     private val skillManager: SkillManager,
     private val workspaceRepository: WorkspaceRepository,
     private val backgroundShellManager: BackgroundShellManager,
+    private val workspaceGitRepository: WorkspaceGitRepository,
 ) {
     suspend fun createTools(
         settings: Settings,
@@ -68,6 +70,12 @@ class ChatToolFactory(
                 addAll(createConversationTools(conversationRepository, assistant.id))
             }
             addAll(workspaceTools)
+            addAll(
+                createGitToolsIfReady(
+                    workspaceId = assistant.workspaceId?.toString(),
+                    workspaceGitRepository = workspaceGitRepository,
+                )
+            )
             if (assistant.enabledSkills.isNotEmpty()) {
                 addAll(
                     createSkillTools(
@@ -150,5 +158,20 @@ class ChatToolFactory(
             return emptyList()
         }
         return createWorkspaceTools(workspaceId, workspaceRepository, cwd, conversationId, backgroundShellManager)
+    }
+
+    private suspend fun createGitToolsIfReady(
+        workspaceId: String?,
+        workspaceGitRepository: WorkspaceGitRepository,
+    ): List<Tool> {
+        if (workspaceId.isNullOrBlank()) return emptyList()
+        val workspace = workspaceRepository.getById(workspaceId) ?: return emptyList()
+        if (workspace.shellStatus != WorkspaceShellStatus.READY.name) return emptyList()
+        return createGitTools(
+            workspaceId = workspaceId,
+            workspaceGitRepository = workspaceGitRepository,
+            resolveIdentity = { workspaceGitRepository.detectIdentity(workspaceId) },
+            approvalOverrides = workspace.toolApprovalOverrides(),
+        )
     }
 }

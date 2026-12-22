@@ -1,12 +1,14 @@
 package me.rerere.rikkahub.data.git
 
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.api.MergeResult
 import org.eclipse.jgit.api.Status
 import org.eclipse.jgit.dircache.DirCacheIterator
 import org.eclipse.jgit.lib.BranchTrackingStatus
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.transport.CredentialsProvider
 import org.eclipse.jgit.transport.RemoteRefUpdate
+import org.eclipse.jgit.transport.URIish
 import org.eclipse.jgit.treewalk.CanonicalTreeParser
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -17,6 +19,18 @@ import java.io.File
  */
 class JGitService {
     fun isRepository(directory: File): Boolean = File(directory, Constants.DOT_GIT).exists()
+
+    fun init(directory: File, initialBranch: String = DEFAULT_BRANCH): GitInitResult {
+        require(initialBranch.isNotBlank()) { "Branch name is required" }
+        require(!isRepository(directory)) { "This workspace is already a Git repository" }
+        directory.mkdirs()
+        Git.init()
+            .setDirectory(directory)
+            .setInitialBranch(initialBranch.trim())
+            .call()
+            .close()
+        return GitInitResult(branch = initialBranch.trim())
+    }
 
     fun cloneRepository(
         directory: File,
@@ -106,6 +120,225 @@ class JGitService {
         }
     }
 
+    /** Stages the given paths (additions, edits or deletions). */
+    fun stage(directory: File, paths: List<String>) {
+        require(paths.isNotEmpty()) { "At least one path is required" }
+        withGit(directory) { git ->
+            paths.forEach { path ->
+                val normalized = normalizePath(path)
+                git.add().addFilepattern(normalized).call()
+                // setUpdate also records deletions of tracked files.
+                git.add().addFilepattern(normalized).setUpdate(true).call()
+            }
+        }
+    }
+
+    /** Removes the given paths from the index without touching the working tree. */
+    fun unstage(directory: File, paths: List<String>) {
+        require(paths.isNotEmpty()) { "At least one path is required" }
+        withGit(directory) { git ->
+            val reset = git.reset()
+            val hasHead = git.repository.resolve(Constants.HEAD) != null
+            if (!hasHead) {
+                // On an unborn branch there is no HEAD to reset to; clear the index entries directly.
+                val cache = git.repository.readDirCache()
+                paths.forEach { path ->
+                    val entry = cache.getEntry(normalizePath(path))
+                    if (entry != null) {
+                        cache.remove(entry)
+                    }
+                }
+                cache.write()
+            } else {
+                paths.forEach { reset.addPath(normalizePath(it)) }
+                reset.call()
+            }
+        }
+    }
+
+    fun listBranches(directory: File): List<GitBranch> = withGit(directory) { git ->
+        val current = git.repository.branch
+        git.branchList().call().map { ref ->
+            GitBranch(
+                name = ref.name.removePrefix(Constants.R_HEADS),
+                isCurrent = ref.name == Constants.R_HEADS + current,
+                commitId = ref.objectId?.name,
+            )
+        }.sortedWith(compareBy({ !it.isCurrent }, GitBranch::name))
+    }
+
+    fun createBranch(directory: File, name: String, checkout: Boolean = false): GitBranch {
+        require(name.isNotBlank()) { "Branch name is required" }
+        val branchName = name.trim()
+        return withGit(directory) { git ->
+            git.branchCreate().setName(branchName).call()
+            if (checkout) {
+                git.checkout().setName(branchName).call()
+            }
+            GitBranch(name = branchName, isCurrent = checkout)
+        }
+    }
+
+    fun switchBranch(directory: File, name: String) {
+        require(name.isNotBlank()) { "Branch name is required" }
+        withGit(directory) { git ->
+            val target = name.trim()
+            if (git.repository.branch == target) return@withGit
+            git.checkout().setName(target).call()
+        }
+    }
+
+    fun renameBranch(directory: File, oldName: String, newName: String) {
+        require(oldName.isNotBlank() && newName.isNotBlank()) { "Branch names are required" }
+        withGit(directory) { git ->
+            git.branchRename().setOldName(oldName.trim()).setNewName(newName.trim()).call()
+        }
+    }
+
+    fun deleteBranch(directory: File, name: String, force: Boolean = false) {
+        require(name.isNotBlank()) { "Branch name is required" }
+        withGit(directory) { git ->
+            val branchName = name.trim()
+            if (git.repository.branch == branchName) {
+                error("Cannot delete the currently checked out branch")
+            }
+            val deleted = git.branchDelete().setBranchNames(branchName).setForce(force).call()
+            check(deleted.isNotEmpty()) { "Branch not found: $branchName" }
+        }
+    }
+
+    fun merge(directory: File, branchName: String, identity: GitCommitIdentity): GitMergeResult {
+        require(branchName.isNotBlank()) { "Branch name is required" }
+        return withGit(directory) { git ->
+            val target = git.repository.resolve(branchName.trim())
+                ?: error("Branch not found: $branchName")
+            val result = git.merge()
+                .include(target)
+                .setCommit(true)
+                .setAuthor(identity.name.trim(), identity.email.trim())
+                .setCommitter(identity.name.trim(), identity.email.trim())
+                .call()
+            val conflicts = git.status().call().conflicting.toList().sorted()
+            val conflicted = conflicts.isNotEmpty() ||
+                result.mergeStatus == MergeResult.MergeStatus.CONFLICTING
+            GitMergeResult(
+                message = when (result.mergeStatus) {
+                    MergeResult.MergeStatus.ALREADY_UP_TO_DATE -> "Already up to date"
+                    MergeResult.MergeStatus.FAST_FORWARD -> "Fast-forward merge"
+                    MergeResult.MergeStatus.MERGED -> "Merged ${branchName.trim()}"
+                    MergeResult.MergeStatus.CONFLICTING -> "Merge has conflicts"
+                    else -> result.mergeStatus.name.replace('_', ' ')
+                },
+                conflicted = conflicted,
+                conflicts = conflicts,
+            )
+        }
+    }
+
+    fun log(directory: File, maxCount: Int = DEFAULT_LOG_LIMIT): List<GitLogEntry> =
+        withGit(directory) { git ->
+            val limit = maxCount.coerceIn(1, MAX_LOG_LIMIT)
+            if (git.repository.resolve(Constants.HEAD) == null) return@withGit emptyList()
+            git.log().setMaxCount(limit).call().map { commit ->
+                GitLogEntry(
+                    commitId = commit.name,
+                    shortId = commit.abbreviate(SHORT_COMMIT_LENGTH).name(),
+                    message = commit.fullMessage.trim(),
+                    authorName = commit.authorIdent.name,
+                    authorEmail = commit.authorIdent.emailAddress,
+                    authoredAt = commit.authorIdent.`when`.time,
+                    parentIds = commit.parentIds.toList(),
+                )
+            }
+        }
+
+    fun listTags(directory: File): List<GitTag> = withGit(directory) { git ->
+        git.tagList().call().map { ref ->
+            GitTag(
+                name = ref.name.removePrefix(Constants.R_TAGS),
+                commitId = runCatching { git.repository.peel(ref)?.objectId?.name }.getOrNull(),
+            )
+        }.sortedBy(GitTag::name)
+    }
+
+    fun createTag(directory: File, name: String, message: String? = null) {
+        require(name.isNotBlank()) { "Tag name is required" }
+        withGit(directory) { git ->
+            val tag = git.tag().setName(name.trim())
+            if (!message.isNullOrBlank()) {
+                tag.setMessage(message.trim()).setAnnotated(true)
+            }
+            tag.call()
+        }
+    }
+
+    fun deleteTag(directory: File, name: String) {
+        require(name.isNotBlank()) { "Tag name is required" }
+        withGit(directory) { git ->
+            git.tagDelete().setTags(name.trim()).call()
+        }
+    }
+
+    fun listRemotes(directory: File): List<GitRemote> = withGit(directory) { git ->
+        git.remoteList().call().flatMap { remote ->
+            remote.uris.map { uri -> GitRemote(name = remote.name, url = uri.toString()) }
+        }.sortedBy(GitRemote::name)
+    }
+
+    fun addRemote(directory: File, name: String, url: String) {
+        require(name.isNotBlank()) { "Remote name is required" }
+        require(url.isNotBlank()) { "Remote URL is required" }
+        withGit(directory) { git ->
+            git.remoteAdd()
+                .setName(name.trim())
+                .setUri(URIish(url.trim()))
+                .call()
+        }
+    }
+
+    fun removeRemote(directory: File, name: String) {
+        require(name.isNotBlank()) { "Remote name is required" }
+        withGit(directory) { git ->
+            git.remoteRemove().setRemoteName(name.trim()).call()
+        }
+    }
+
+    fun fetch(directory: File, credentials: CredentialsProvider?): GitOperationResult =
+        withGit(directory) { git ->
+            git.fetch()
+                .setRemote("origin")
+                .apply { credentials?.let(::setCredentialsProvider) }
+                .call()
+            GitOperationResult(message = "Fetched from origin")
+        }
+
+    fun conflicts(directory: File): List<GitConflict> = withGit(directory) { git ->
+        git.status().call().conflicting.sorted().map { path ->
+            val file = File(git.repository.workTree, path)
+            GitConflict(
+                path = path,
+                content = if (file.isFile) runCatching { file.readText() }.getOrNull() else null,
+            )
+        }
+    }
+
+    /** Marks a conflicted file as resolved by staging its current working-tree contents. */
+    fun markResolved(directory: File, path: String) {
+        require(path.isNotBlank()) { "Path is required" }
+        withGit(directory) { git ->
+            git.add().addFilepattern(normalizePath(path)).call()
+        }
+    }
+
+    fun readGitignore(directory: File): String {
+        val file = File(directory, GITIGNORE_FILE)
+        return if (file.isFile) file.readText() else ""
+    }
+
+    fun writeGitignore(directory: File, content: String) {
+        File(directory, GITIGNORE_FILE).writeText(content)
+    }
+
     fun pull(directory: File, credentials: CredentialsProvider?) = withGit(directory) { git ->
         val result = git.pull()
             .setRemote("origin")
@@ -190,6 +423,9 @@ class JGitService {
         )
     }
 
+    private fun normalizePath(path: String): String =
+        path.trim().replace('\\', '/').removePrefix("./").trimStart('/')
+
     private fun <T> withGit(directory: File, action: (Git) -> T): T {
         require(isRepository(directory)) { "This workspace is not a Git repository" }
         return Git.open(directory).use(action)
@@ -197,5 +433,9 @@ class JGitService {
 
     private companion object {
         const val SHORT_COMMIT_LENGTH = 7
+        const val DEFAULT_BRANCH = "main"
+        const val DEFAULT_LOG_LIMIT = 20
+        const val MAX_LOG_LIMIT = 100
+        const val GITIGNORE_FILE = ".gitignore"
     }
 }

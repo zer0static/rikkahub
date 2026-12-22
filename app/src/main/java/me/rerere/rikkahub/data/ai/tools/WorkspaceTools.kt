@@ -40,7 +40,7 @@ val WorkspaceToolDefaultApprovals: Map<String, Boolean> = mapOf(
 val WorkspaceFileWriteToolNames: Set<String> = setOf("workspace_write_file", "workspace_edit_file")
 
 fun resolveWorkspaceToolApproval(name: String, overrides: Map<String, Boolean>): Boolean =
-    overrides[name] ?: WorkspaceToolDefaultApprovals[name] ?: false
+    overrides[name] ?: WorkspaceToolDefaultApprovals[name] ?: GitToolDefaultApprovals[name] ?: false
 
 suspend fun createWorkspaceTools(
     workspaceId: String?,

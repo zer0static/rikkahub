@@ -642,6 +642,19 @@ private fun workspaceToolApprovalItems() = listOf(
     Triple("workspace_write_file", stringResource(R.string.workspace_detail_tool_write_file), HugeIcons.PencilEdit01),
     Triple("workspace_edit_file", stringResource(R.string.workspace_detail_tool_edit_file), HugeIcons.FileEdit),
     Triple("workspace_shell", stringResource(R.string.workspace_detail_tool_shell), HugeIcons.ComputerTerminal01),
+    Triple("git_status", stringResource(R.string.workspace_detail_tool_git_status), HugeIcons.GitFork),
+    Triple("git_diff", stringResource(R.string.workspace_detail_tool_git_diff), HugeIcons.FileEdit),
+    Triple("git_log", stringResource(R.string.workspace_detail_tool_git_log), HugeIcons.Clock01),
+    Triple("git_branches", stringResource(R.string.workspace_detail_tool_git_branches), HugeIcons.GitFork),
+    Triple("git_stage", stringResource(R.string.workspace_detail_tool_git_stage), HugeIcons.FileAdd),
+    Triple("git_unstage", stringResource(R.string.workspace_detail_tool_git_unstage), HugeIcons.FileEdit),
+    Triple("git_commit", stringResource(R.string.workspace_detail_tool_git_commit), HugeIcons.CheckmarkCircle02),
+    Triple("git_branch_create", stringResource(R.string.workspace_detail_tool_git_branch_create), HugeIcons.GitFork),
+    Triple("git_branch_switch", stringResource(R.string.workspace_detail_tool_git_branch_switch), HugeIcons.GitFork),
+    Triple("git_merge", stringResource(R.string.workspace_detail_tool_git_merge), HugeIcons.GitFork),
+    Triple("git_conflicts", stringResource(R.string.workspace_detail_tool_git_conflicts), HugeIcons.FileEdit),
+    Triple("git_remote_list", stringResource(R.string.workspace_detail_tool_git_remote_list), HugeIcons.Refresh01),
+    Triple("git_push", stringResource(R.string.workspace_detail_tool_git_push), HugeIcons.Upload02),
 )
 
 @Composable

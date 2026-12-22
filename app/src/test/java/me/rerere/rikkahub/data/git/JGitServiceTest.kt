@@ -116,6 +116,118 @@ class JGitServiceTest {
         }
     }
 
+    @Test
+    fun initCreatesRepositoryWithRequestedBranch() {
+        val directory = temporaryFolder.newFolder("init")
+        val result = service.init(directory, "trunk")
+
+        assertEquals("trunk", result.branch)
+        assertTrue(service.isRepository(directory))
+        assertEquals("trunk", service.status(directory).branch)
+        assertThrows(IllegalArgumentException::class.java) {
+            service.init(directory)
+        }
+    }
+
+    @Test
+    fun stageAndUnstageSelectedFiles() {
+        val directory = repository()
+        File(directory, "a.txt").writeText("a\n")
+        File(directory, "b.txt").writeText("b\n")
+
+        service.stage(directory, listOf("a.txt"))
+        val staged = service.status(directory).changes.filter { it.staged }.map { it.path }
+        assertEquals(listOf("a.txt"), staged)
+
+        service.unstage(directory, listOf("a.txt"))
+        assertTrue(service.status(directory).changes.none { it.staged })
+        assertTrue(service.status(directory).changes.any { it.path == "a.txt" && !it.staged })
+    }
+
+    @Test
+    fun branchesCanBeCreatedSwitchedRenamedAndDeleted() {
+        val directory = repository()
+        File(directory, "a.txt").writeText("a\n")
+        service.commitAll(directory, "Initial commit", identity)
+
+        val created = service.createBranch(directory, "feature", checkout = true)
+        assertEquals("feature", created.name)
+        assertEquals("feature", service.status(directory).branch)
+
+        service.switchBranch(directory, "master")
+        assertEquals("master", service.status(directory).branch)
+
+        service.renameBranch(directory, "feature", "renamed")
+        assertTrue(service.listBranches(directory).any { it.name == "renamed" })
+
+        service.deleteBranch(directory, "renamed")
+        assertFalse(service.listBranches(directory).any { it.name == "renamed" })
+        assertThrows(IllegalArgumentException::class.java) {
+            service.deleteBranch(directory, "master")
+        }
+    }
+
+    @Test
+    fun mergeFastForwardsAndReportsConflicts() {
+        val directory = repository()
+        File(directory, "shared.txt").writeText("base\n")
+        service.commitAll(directory, "Initial commit", identity)
+
+        service.createBranch(directory, "feature", checkout = true)
+        File(directory, "feature.txt").writeText("feature\n")
+        service.commitAll(directory, "Add feature", identity)
+        service.switchBranch(directory, "master")
+
+        val fastForward = service.merge(directory, "feature", identity)
+        assertFalse(fastForward.conflicted)
+        assertTrue(File(directory, "feature.txt").isFile)
+
+        service.createBranch(directory, "conflict", checkout = true)
+        File(directory, "shared.txt").writeText("branch\n")
+        service.commitAll(directory, "Branch change", identity)
+        service.switchBranch(directory, "master")
+        File(directory, "shared.txt").writeText("main\n")
+        service.commitAll(directory, "Main change", identity)
+
+        val conflict = service.merge(directory, "conflict", identity)
+        assertTrue(conflict.conflicted)
+        assertEquals(listOf("shared.txt"), conflict.conflicts)
+        assertEquals(listOf("shared.txt"), service.conflicts(directory).map { it.path })
+
+        File(directory, "shared.txt").writeText("resolved\n")
+        service.markResolved(directory, "shared.txt")
+        assertTrue(service.conflicts(directory).isEmpty())
+    }
+
+    @Test
+    fun logTagsRemotesAndGitignoreAreAvailable() {
+        val directory = repository()
+        File(directory, "a.txt").writeText("a\n")
+        val commitId = service.commitAll(directory, "Initial commit", identity)
+
+        val log = service.log(directory, maxCount = 5)
+        assertEquals(1, log.size)
+        assertEquals("Initial commit", log.single().message)
+        assertEquals(identity.name, log.single().authorName)
+
+        service.createTag(directory, "v1.0.0", "First release")
+        assertTrue(service.listTags(directory).any { it.name == "v1.0.0" })
+        service.deleteTag(directory, "v1.0.0")
+        assertTrue(service.listTags(directory).isEmpty())
+
+        service.addRemote(directory, "upstream", "https://example.test/project.git")
+        assertEquals(
+            listOf("upstream"),
+            service.listRemotes(directory).map { it.name },
+        )
+        service.removeRemote(directory, "upstream")
+        assertTrue(service.listRemotes(directory).isEmpty())
+
+        service.writeGitignore(directory, "build/\n")
+        assertEquals("build/\n", service.readGitignore(directory))
+        assertTrue(commitId.isNotBlank())
+    }
+
     private fun repository(): File = temporaryFolder.newFolder().also { directory ->
         Git.init().setDirectory(directory).call().close()
     }
