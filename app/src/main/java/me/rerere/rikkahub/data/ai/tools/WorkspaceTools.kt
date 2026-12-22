@@ -34,6 +34,7 @@ val WorkspaceToolDefaultApprovals: Map<String, Boolean> = mapOf(
     "workspace_write_file" to false,
     "workspace_edit_file" to false,
     "workspace_shell" to true,
+    "workspace_delete_file" to true,
 )
 
 /** 直接写文件的工具, 只在支持 [WorkspaceCapabilities.fileWriteTools] 的工作区提供 */
@@ -67,6 +68,7 @@ suspend fun createWorkspaceTools(
         if (workspace.capabilities().fileWriteTools) {
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
+            add(createDeleteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
         add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
         if (background != null) {
@@ -206,6 +208,43 @@ private fun createSearchFilesTool(
                 }.toString()
             )
         )
+    },
+)
+
+private fun createDeleteFileTool(
+    workspaceId: String,
+    layout: WorkspaceLayout,
+    needsApproval: (String) -> Boolean,
+    workspaceRepository: WorkspaceRepository,
+) = Tool(
+    name = "workspace_delete_file",
+    description = """
+        Delete a file or directory inside the assistant's bound workspace. Paths must be absolute inside Rootfs.
+        Use ${layout.workspaceDir} for the workspace files area. Set recursive=true to delete directories.
+    """.trimIndent().replace("\n", " "),
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                putPathProperty(layout, required = true)
+                put("recursive", buildJsonObject {
+                    put("type", "boolean")
+                    put("description", "Delete directories recursively. Defaults to false.")
+                })
+            },
+            required = listOf("path"),
+        )
+    },
+    needsApproval = { needsApproval("workspace_delete_file") || it.pathOutsideWritableRoots(layout, "path") },
+    execute = {
+        val params = it.jsonObject
+        val path = params.absolutePath("path")
+        val recursive = params["recursive"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        val (area, relative) = layout.locateAbsolute(path)
+        val deleted = workspaceRepository.deleteFile(workspaceId, area, relative, recursive)
+        listOf(UIMessagePart.Text(buildJsonObject {
+            put("path", path)
+            put("deleted", deleted)
+        }.toString()))
     },
 )
 

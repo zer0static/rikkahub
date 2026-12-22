@@ -655,6 +655,7 @@ private fun workspaceToolApprovalItems() = listOf(
     Triple("workspace_search_files", stringResource(R.string.workspace_detail_tool_search_files), HugeIcons.Search01),
     Triple("workspace_write_file", stringResource(R.string.workspace_detail_tool_write_file), HugeIcons.PencilEdit01),
     Triple("workspace_edit_file", stringResource(R.string.workspace_detail_tool_edit_file), HugeIcons.FileEdit),
+    Triple("workspace_delete_file", stringResource(R.string.workspace_detail_tool_delete_file), HugeIcons.Delete02),
     Triple("workspace_shell", stringResource(R.string.workspace_detail_tool_shell), HugeIcons.ComputerTerminal01),
     Triple("git_status", stringResource(R.string.workspace_detail_tool_git_status), HugeIcons.GitFork),
     Triple("git_diff", stringResource(R.string.workspace_detail_tool_git_diff), HugeIcons.FileEdit),

@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.rerere.ai.agent.AgentHooks
 import me.rerere.rikkahub.data.agent.AgentMode
+import me.rerere.rikkahub.data.agent.ProjectInstructions
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.agent.StepRequest
@@ -84,7 +85,7 @@ class ChatRequestFactory(
     private val chatToolFactory: ChatToolFactory,
     private val memoryRepository: MemoryRepository,
     templateTransformer: TemplateTransformer,
-    workspaceRepository: WorkspaceRepository,
+    private val workspaceRepository: WorkspaceRepository,
 ) {
     private val inputTransformers: List<InputMessageTransformer> = listOf(
         TimeReminderTransformer,
@@ -246,6 +247,14 @@ class ChatRequestFactory(
                 }
                 appendLine()
                 append(turn.mode.prompt)
+
+                val projectInstructions =
+                    ProjectInstructions.load(workspaceRepository, turn.assistant.workspaceId?.toString())
+                if (projectInstructions.isNotBlank()) {
+                    appendLine()
+                    append("Project instructions:\n")
+                    append(projectInstructions)
+                }
 
                 // 记忆
                 if (assistant.enableMemory) {
