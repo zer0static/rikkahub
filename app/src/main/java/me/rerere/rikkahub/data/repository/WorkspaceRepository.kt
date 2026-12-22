@@ -310,6 +310,12 @@ class WorkspaceRepository(
         manager.filesDir(workspace.root).apply { mkdirs() }
     }
 
+    suspend fun createDirectory(
+        id: String,
+        area: WorkspaceStorageArea,
+        path: String,
+    ): WorkspaceFileEntry = withBackend(id) { it.createDirectory(area, path) }
+
     /** 宿主机上可直接访问的文件; 没有本地落点的工作区返回 null */
     suspend fun resolveFile(
         id: String,
