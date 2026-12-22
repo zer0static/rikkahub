@@ -31,7 +31,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "rikkahub"
+rootProject.name = "zer0dev"
 include(":app")
 include(":ai")
 include(":search")

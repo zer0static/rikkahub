@@ -1,9 +1,11 @@
 <div align="center">
   <img src="docs/icon.png" alt="App Icon" width="100" />
-  <h1>RikkaHub</h1>
+  <h1>zer0dev</h1>
 
-A native Android LLM chat client that supports switching between different providers for
-conversations 🤖💬
+Beyond chat. A native Android AI agent platform forked from RikkaHub, with an autonomous agent
+runtime, workspace tools, terminal, and full Git workflow.
+
+Based on [RikkaHub](https://github.com/rikkahub/rikkahub).
 
 Click to join our Discord server 👉 [【RikkaHub】](https://discord.gg/9weBqxe5c4)
 
