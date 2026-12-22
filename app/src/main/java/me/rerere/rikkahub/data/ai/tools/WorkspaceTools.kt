@@ -35,6 +35,7 @@ val WorkspaceToolDefaultApprovals: Map<String, Boolean> = mapOf(
     "workspace_edit_file" to false,
     "workspace_shell" to true,
     "workspace_delete_file" to true,
+    "workspace_move_file" to true,
 )
 
 /** 直接写文件的工具, 只在支持 [WorkspaceCapabilities.fileWriteTools] 的工作区提供 */
@@ -69,6 +70,7 @@ suspend fun createWorkspaceTools(
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createDeleteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
+            add(createMoveFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
         add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
         if (background != null) {
@@ -244,6 +246,52 @@ private fun createDeleteFileTool(
         listOf(UIMessagePart.Text(buildJsonObject {
             put("path", path)
             put("deleted", deleted)
+        }.toString()))
+    },
+)
+
+private fun createMoveFileTool(
+    workspaceId: String,
+    layout: WorkspaceLayout,
+    needsApproval: (String) -> Boolean,
+    workspaceRepository: WorkspaceRepository,
+) = Tool(
+    name = "workspace_move_file",
+    description = """
+        Move or rename a file or directory inside the assistant's bound workspace. Paths must be absolute inside Rootfs.
+        Use ${layout.workspaceDir} for the workspace files area. Set overwrite=true to replace an existing destination.
+    """.trimIndent().replace("\n", " "),
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                putPathProperty(layout, required = true)
+                put("destination", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Absolute destination path inside Rootfs")
+                })
+                put("overwrite", buildJsonObject {
+                    put("type", "boolean")
+                    put("description", "Overwrite an existing destination. Defaults to false.")
+                })
+            },
+            required = listOf("path", "destination"),
+        )
+    },
+    needsApproval = {
+        needsApproval("workspace_move_file") ||
+            it.pathOutsideWritableRoots(layout, "path") ||
+            it.pathOutsideWritableRoots(layout, "destination")
+    },
+    execute = {
+        val params = it.jsonObject
+        val from = params.absolutePath("path")
+        val to = params.absolutePath("destination")
+        val overwrite = params["overwrite"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        workspaceRepository.moveAbsolute(workspaceId, from, to, overwrite)
+        listOf(UIMessagePart.Text(buildJsonObject {
+            put("path", from)
+            put("destination", to)
+            put("moved", true)
         }.toString()))
     },
 )

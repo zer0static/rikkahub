@@ -28,6 +28,7 @@ import me.rerere.workspace.WorkspaceCommandResult
 import me.rerere.workspace.WorkspaceFileEntry
 import me.rerere.workspace.WorkspaceLayout
 import me.rerere.workspace.WorkspaceManager
+import me.rerere.workspace.shellQuote
 import me.rerere.workspace.WorkspaceSearchMatch
 import me.rerere.workspace.WorkspaceShellStatus
 import me.rerere.workspace.WorkspaceStorageArea
@@ -369,6 +370,26 @@ class WorkspaceRepository(
         path: String,
         outputStream: OutputStream,
     ) = readFromBackend(id) { it.exportAbsoluteFile(path, outputStream) }
+
+    /** Moves or renames a path inside the workspace environment using the shell backend. */
+    suspend fun moveAbsolute(id: String, from: String, to: String, overwrite: Boolean = false) {
+        require(from.isNotBlank() && to.isNotBlank()) { "Both source and destination are required" }
+        val src = from.shellQuote()
+        val dst = to.shellQuote()
+        val command = buildString {
+            append("set -e; ")
+            append("if [ ! -e $src ]; then echo \"Source not found: $from\" >&2; exit 1; fi; ")
+            if (!overwrite) {
+                append("if [ -e $dst ]; then echo \"Destination exists: $to\" >&2; exit 1; fi; ")
+            }
+            append("mkdir -p \"$(dirname $dst)\"; ")
+            append("mv -f $src $dst")
+        }
+        val result = executeCommand(id, command)
+        check(result.exitCode == 0) {
+            result.output.trim().ifBlank { "Failed to move $from to $to" }
+        }
+    }
 
     suspend fun deleteFile(
         id: String,
