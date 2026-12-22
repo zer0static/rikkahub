@@ -110,6 +110,7 @@ class ChatRequestFactory(
         val model = settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
+        val mode = conversation.config?.agentMode ?: AgentMode.BUILD
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -125,8 +126,9 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
-                mode = AgentMode.BUILD,
+                mode = mode,
             ),
+            mode = mode,
         )
     }
 

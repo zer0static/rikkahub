@@ -59,8 +59,10 @@ import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.agent.AgentMode
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.ConversationConfig
 import me.rerere.rikkahub.data.model.bindConfig
 import me.rerere.rikkahub.data.model.cancelInterruptedTools
 import me.rerere.rikkahub.data.model.deleteMessage
@@ -1279,6 +1281,19 @@ class ChatService(
                     },
                 )
             }
+        }
+    }
+
+    /** Switches the agent between Plan (read-only planning) and Build (full execution) for this conversation. */
+    suspend fun updateChatAgentMode(conversationId: Uuid, mode: AgentMode) {
+        withLoadedSession(conversationId) { session ->
+            session.updateMetadata(
+                transform = { conversation ->
+                    val config = conversation.config ?: ConversationConfig()
+                    conversation.copy(config = config.copy(agentMode = mode))
+                },
+                persist = conversationRepo::updateConversationConfig,
+            )
         }
     }
 

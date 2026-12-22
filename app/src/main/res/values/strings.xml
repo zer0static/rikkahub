@@ -1192,6 +1192,12 @@
   <string name="workspace_detail_tool_delete_file">Delete File</string>
   <string name="workspace_detail_tool_move_file">Move File</string>
   <string name="workspace_detail_tool_shell">Execute Command</string>
+  <string name="agent_mode_plan">Plan</string>
+  <string name="agent_mode_build">Build</string>
+  <string name="agent_todos_title">Tasks %1$d/%2$d</string>
+  <string name="agent_todos_expand">Expand tasks</string>
+  <string name="agent_todos_collapse">Collapse tasks</string>
+  <string name="agent_todos_clear">Clear tasks</string>
   <string name="workspace_detail_tool_git_status">Git Status</string>
   <string name="workspace_detail_tool_git_diff">Git Diff</string>
   <string name="workspace_detail_tool_git_log">Git Log</string>

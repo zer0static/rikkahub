@@ -36,6 +36,9 @@ import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.agent.AgentMode
+import me.rerere.rikkahub.data.agent.AgentTodo
+import me.rerere.rikkahub.data.agent.TodoStore
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
@@ -81,9 +84,25 @@ class ChatVM(
     private val backgroundShellManager: BackgroundShellManager,
     private val draftStore: ChatDraftStore,
     private val appScope: AppScope,
+    private val todoStore: TodoStore,
 ) : ViewModel() {
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
+
+    /** Live task list for the current agent session, shown above the composer. */
+    val todos: StateFlow<List<AgentTodo>> = todoStore.flow(_conversationId.toString())
+
+    fun setAgentMode(mode: AgentMode) {
+        viewModelScope.launch {
+            chatService.updateChatAgentMode(_conversationId, mode)
+        }
+    }
+
+    fun clearTodos() {
+        viewModelScope.launch {
+            todoStore.clear(_conversationId.toString())
+        }
+    }
     var chatListInitialized by mutableStateOf(false) // 聊天列表是否已经滚动到底部
 
     // 聊天输入状态 - 保存在 ViewModel 中避免 TransactionTooLargeException

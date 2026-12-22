@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import me.rerere.rikkahub.data.agent.AgentMode
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
@@ -401,8 +402,15 @@ private fun ChatPageContent(
                         onDismiss = { showBackgroundTasks = false },
                     )
                 }
-                ChatInput(
-                    onStartVoiceMode = onStartVoiceMode,
+                val todos by vm.todos.collectAsStateWithLifecycle()
+                Column {
+                    AgentTodoPanel(todos = todos, onClear = vm::clearTodos)
+                    AgentModeSwitch(
+                        mode = conversation.config?.agentMode ?: AgentMode.BUILD,
+                        onModeChange = vm::setAgentMode,
+                    )
+                    ChatInput(
+                        onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,
                     state = inputState,
@@ -452,10 +460,11 @@ private fun ChatPageContent(
                     },
                     onUpdateChatModel = vm::setChatModel,
                     onUpdateAssistant = vm::updateAssistant,
-                    onMoreClick = {
-                        showFilesSheet = true
-                    },
-                )
+                        onMoreClick = {
+                            showFilesSheet = true
+                        },
+                    )
+                }
             },
             containerColor = Color.Transparent,
         ) { innerPadding ->
