@@ -190,9 +190,10 @@ class WorkspaceFileSystem(
                 if (results.size >= limit) return FileVisitResult.TERMINATE
                 val target = file.toFile()
                 if (target.name.startsWith(".l2s.")) return FileVisitResult.CONTINUE
-                val relative = target.relativePath(root)
+                val relative = target.relativePath(start)
+                val rootRelative = target.relativePath(root)
                 val dirMatcher = matcherByDir[target.parentFile] ?: baseMatcher
-                if (dirMatcher.isIgnored(relative, isDirectory = false)) return FileVisitResult.CONTINUE
+                if (dirMatcher.isIgnored(rootRelative, isDirectory = false)) return FileVisitResult.CONTINUE
                 if (includeMatcher != null &&
                     !includeMatcher.matches(root.toPath().relativize(file).normalizeForMatch())
                 ) {
